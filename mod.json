@@ -1,11 +1,9 @@
 {
   "geode": "6.1.0",
-  "gd": {
-    "android": "2.2091"
-  },
-  "id": "decoforge.generator",
-  "name": "DecoForge",
+  "gd": { "android": "2.2091" },
+  "id": "gd.ai-assistant",
+  "name": "GD AI Assistant",
   "version": "0.1.0",
-  "developer": "DecoForge Contributors",
-  "description": "Live block decoration generator for the Geometry Dash editor. Includes eight styles, auto-support structures, and optional palette triggers."
+  "developer": "GD AI Assistant Contributors",
+  "description": "Chat with an online AI to generate Geometry Dash editor layouts. Review generated objects before applying."
 }
