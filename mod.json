@@ -1,5 +1,5 @@
 {
-  "geode": ">=v6.1.0",
+  "geode": "6.1.0",
   "gd": ">=2.2091",
   "id": "decoforge.generator",
   "name": "DecoForge",
