@@ -84,7 +84,6 @@ protected:
         m_reply->setScale(.34f);
         m_reply->setAnchorPoint({.5f,.5f});
         m_reply->setPosition({180.f,105.f});
-        m_reply->setDimensions({320.f, 42.f});
         addChild(m_reply);
 
         m_status = CCLabelBMFont::create("Nothing generated yet.", "bigFont.fnt");
@@ -129,7 +128,6 @@ protected:
             .header("Content-Type", "application/json")
             .header("Accept", "text/plain")
             .bodyString(body)
-            .timeout(asp::Duration::seconds(45))
             .post(endpoint);
 
         m_request.spawn(std::move(request), [this](web::WebResponse response) {
