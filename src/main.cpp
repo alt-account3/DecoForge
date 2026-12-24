@@ -2,192 +2,210 @@
 #include <Geode/modify/EditorUI.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/TextInput.hpp>
-#include <Geode/utils/web.hpp>
-#include <Geode/utils/async.hpp>
 
 #include <algorithm>
-#include <sstream>
+#include <cctype>
 #include <string>
 #include <vector>
+#include <sstream>
 
 using namespace geode::prelude;
 
 namespace {
     constexpr int kMaxObjects = 350;
+    constexpr int kBlock = 1;
+    constexpr int kSpike = 8;
 
-    std::string jsonEscape(std::string const& value) {
-        std::string out;
-        for (unsigned char c : value) {
-            switch (c) {
-                case '"': out += "\\\""; break;
-                case '\\': out += "\\\\"; break;
-                case '\n': out += "\\n"; break;
-                case '\r': out += "\\r"; break;
-                case '\t': out += "\\t"; break;
-                default: if (c >= 0x20) out += static_cast<char>(c);
-            }
-        }
-        return out;
+    std::string lower(std::string value) {
+        std::transform(value.begin(), value.end(), value.begin(),
+            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return value;
     }
 
     struct PlannedObject {
-        int id = 1;
-        float x = 0, y = 0, scale = 1, rotation = 0;
+        int id;
+        float x;
+        float y;
+        float rotation = 0.f;
+        float scale = 1.f;
     };
 
-    std::vector<std::string> split(std::string const& line, char delim) {
-        std::vector<std::string> parts;
-        std::stringstream ss(line);
-        std::string part;
-        while (std::getline(ss, part, delim)) parts.push_back(part);
-        return parts;
+    void addBlock(std::vector<PlannedObject>& out, float x, float y) {
+        if (out.size() < kMaxObjects) out.push_back({kBlock, x, y});
+    }
+
+    void addSpike(std::vector<PlannedObject>& out, float x, float y, float rotation = 0.f) {
+        if (out.size() < kMaxObjects) out.push_back({kSpike, x, y, rotation});
+    }
+
+    std::vector<PlannedObject> makeLayout(std::string const& prompt) {
+        auto p = lower(prompt);
+        std::vector<PlannedObject> out;
+        float x = 90.f;
+        float floorY = 105.f;
+
+        // Every layout gets a continuous solid floor so it is playable.
+        for (int i = 0; i < 24; ++i) addBlock(out, x + i * 30.f, floorY);
+
+        if (p.find("wave") != std::string::npos) {
+            // Alternating solid ceiling/floor obstacles make a simple wave corridor.
+            for (int i = 0; i < 10; ++i) {
+                float xx = x + 105.f + i * 54.f;
+                if (i % 2 == 0) {
+                    addBlock(out, xx, floorY + 105.f);
+                    addBlock(out, xx + 30.f, floorY + 105.f);
+                } else {
+                    addBlock(out, xx, floorY + 225.f);
+                    addBlock(out, xx + 30.f, floorY + 225.f);
+                }
+            }
+        } else if (p.find("stair") != std::string::npos) {
+            for (int i = 0; i < 12; ++i) {
+                for (int j = 0; j <= i / 2; ++j) addBlock(out, x + 90.f + i * 30.f, floorY + 30.f + j * 30.f);
+            }
+        } else if (p.find("platform") != std::string::npos || p.find("jump") != std::string::npos) {
+            for (int i = 0; i < 7; ++i) {
+                float xx = x + 105.f + i * 105.f;
+                float yy = floorY + 60.f + (i % 2) * 30.f;
+                for (int j = 0; j < 3; ++j) addBlock(out, xx + j * 30.f, yy);
+            }
+        } else {
+            // Default cube layout: low-density jump sections.
+            for (int i = 0; i < 8; ++i) {
+                float xx = x + 105.f + i * 75.f;
+                addSpike(out, xx, floorY + 30.f);
+                if (i % 2 == 1) addBlock(out, xx + 30.f, floorY + 60.f);
+            }
+        }
+
+        if (p.find("hard") != std::string::npos || p.find("demon") != std::string::npos) {
+            for (int i = 0; i < 6; ++i) addSpike(out, x + 180.f + i * 90.f, floorY + 30.f);
+        }
+        if (p.find("easy") != std::string::npos) {
+            // Leave wider gaps for a gentler first draft.
+            out.erase(std::remove_if(out.begin(), out.end(),
+                [](PlannedObject const& o) { return o.id == kSpike && static_cast<int>(o.x) % 2 == 0; }), out.end());
+        }
+        return out;
     }
 }
 
-class GDAIChatPopup : public geode::Popup {
+class GDAIOfflinePopup : public geode::Popup {
 protected:
     EditorUI* m_editor = nullptr;
-    TextInput* m_endpoint = nullptr;
     TextInput* m_prompt = nullptr;
     CCLabelBMFont* m_reply = nullptr;
     CCLabelBMFont* m_status = nullptr;
     std::vector<PlannedObject> m_plan;
-    geode::async::TaskHolder<web::WebResponse> m_request;
 
     bool init(EditorUI* editor) {
         m_editor = editor;
         if (!geode::Popup::init(360.f, 270.f)) return false;
-        setTitle("GD AI Assistant");
+        setTitle("GD AI Assistant - Offline");
 
-        auto endpointLabel = CCLabelBMFont::create("AI SERVER URL", "goldFont.fnt");
-        endpointLabel->setScale(.38f);
-        endpointLabel->setAnchorPoint({0.f,.5f});
-        endpointLabel->setPosition({18.f,225.f});
-        addChild(endpointLabel);
+        auto hint = CCLabelBMFont::create("BUILD: wave / platform / stairs / cube", "goldFont.fnt");
+        hint->setScale(.36f);
+        hint->setPosition({180.f, 222.f});
+        addChild(hint);
 
-        m_endpoint = TextInput::create(322.f, "https://your-ai-server.example/chat");
-        m_endpoint->setString(Mod::get()->getSavedValue<std::string>("endpoint", ""));
-        m_endpoint->setPosition({180.f,202.f});
-        addChild(m_endpoint);
-
-        auto promptLabel = CCLabelBMFont::create("WHAT SHOULD I BUILD?", "goldFont.fnt");
-        promptLabel->setScale(.38f);
-        promptLabel->setAnchorPoint({0.f,.5f});
-        promptLabel->setPosition({18.f,169.f});
-        addChild(promptLabel);
-
-        m_prompt = TextInput::create(322.f, "Make a 10-second easy demon wave layout...");
-        m_prompt->setPosition({180.f,145.f});
+        m_prompt = TextInput::create(322.f, "Build an easy wave layout");
+        m_prompt->setPosition({180.f, 188.f});
         addChild(m_prompt);
 
-        m_reply = CCLabelBMFont::create("Describe a layout and press SEND.", "bigFont.fnt");
+        m_reply = CCLabelBMFont::create("No internet or API key needed.", "bigFont.fnt");
         m_reply->setScale(.34f);
-        m_reply->setAnchorPoint({.5f,.5f});
-        m_reply->setPosition({180.f,105.f});
+        m_reply->setPosition({180.f, 145.f});
         addChild(m_reply);
 
-        m_status = CCLabelBMFont::create("Nothing generated yet.", "bigFont.fnt");
+        m_status = CCLabelBMFont::create("Describe a layout, then tap BUILD.", "bigFont.fnt");
         m_status->setScale(.32f);
-        m_status->setPosition({180.f,72.f});
+        m_status->setPosition({180.f, 112.f});
         addChild(m_status);
 
         auto menu = CCMenu::create();
-        menu->setPosition({0,0});
+        menu->setPosition({0, 0});
         addChild(menu);
 
-        auto send = CCMenuItemLabel::create(CCLabelBMFont::create("SEND TO AI", "goldFont.fnt"), this, menu_selector(GDAIChatPopup::onSend));
-        send->setPosition({75.f,30.f});
-        menu->addChild(send);
+        auto build = CCMenuItemLabel::create(
+            CCLabelBMFont::create("BUILD / EDIT", "goldFont.fnt"),
+            this, menu_selector(GDAIOfflinePopup::onBuild));
+        build->setPosition({82.f, 55.f});
+        menu->addChild(build);
 
-        auto apply = CCMenuItemLabel::create(CCLabelBMFont::create("APPLY LAYOUT", "goldFont.fnt"), this, menu_selector(GDAIChatPopup::onApply));
-        apply->setPosition({255.f,30.f});
+        auto apply = CCMenuItemLabel::create(
+            CCLabelBMFont::create("APPLY", "goldFont.fnt"),
+            this, menu_selector(GDAIOfflinePopup::onApply));
+        apply->setPosition({180.f, 55.f});
         menu->addChild(apply);
 
+        auto play = CCMenuItemLabel::create(
+            CCLabelBMFont::create("PLAYTEST", "goldFont.fnt"),
+            this, menu_selector(GDAIOfflinePopup::onPlaytest));
+        play->setPosition({278.f, 55.f});
+        menu->addChild(play);
+
+        auto note = CCLabelBMFont::create("Offline command-based assistant | max 350 objects", "bigFont.fnt");
+        note->setScale(.25f);
+        note->setPosition({180.f, 25.f});
+        addChild(note);
         return true;
     }
 
-    void setStatus(std::string const& text) {
-        if (m_status) m_status->setString(text.c_str());
-    }
-
-    void onSend(CCObject*) {
-        auto endpoint = m_endpoint ? m_endpoint->getString() : "";
-        auto prompt = m_prompt ? m_prompt->getString() : "";
-        if (endpoint.rfind("https://", 0) != 0 || prompt.empty()) {
-            FLAlertLayer::create("GD AI Assistant", "Enter an HTTPS server URL and a layout request first.", "OK")->show();
+    void onBuild(CCObject*) {
+        auto prompt = m_prompt ? lower(m_prompt->getString()) : "";
+        if (prompt.empty()) {
+            m_status->setString("Type a layout request first.");
             return;
         }
 
-        Mod::get()->setSavedValue("endpoint", endpoint);
-        m_plan.clear();
-        setStatus("Asking the AI...");
-        m_reply->setString("Waiting for the AI response...");
-
-        std::string body = "{\"prompt\":\"" + jsonEscape(prompt) + "\",\"game\":\"Geometry Dash\",\"format\":\"GD_AI_V1\"}";
-        auto request = web::WebRequest()
-            .header("Content-Type", "application/json")
-            .header("Accept", "text/plain")
-            .bodyString(body)
-            .post(endpoint);
-
-        m_request.spawn(std::move(request), [this](web::WebResponse response) {
-            if (!response.ok()) {
-                setStatus(fmt::format("Server error: HTTP {}", response.code()));
-                m_reply->setString("Check your connection and AI server URL.");
-                return;
-            }
-            auto const& bytes = response.data();
-            std::string text(bytes.begin(), bytes.end());
-            parsePlan(text);
-        });
-    }
-
-    void parsePlan(std::string const& response) {
-        m_plan.clear();
-        std::string reply = "AI generated a layout.";
-        std::stringstream stream(response);
-        std::string line;
-        while (std::getline(stream, line)) {
-            if (line.rfind("REPLY|", 0) == 0) {
-                reply = line.substr(6);
-            } else if (line.rfind("OBJECT|", 0) == 0 && m_plan.size() < kMaxObjects) {
-                auto p = split(line, '|');
-                if (p.size() != 6) continue;
-                try {
-                    PlannedObject obj;
-                    obj.id = std::clamp(std::stoi(p[1]), 1, 20000);
-                    obj.x = std::clamp(std::stof(p[2]), -100000.f, 100000.f);
-                    obj.y = std::clamp(std::stof(p[3]), -100000.f, 100000.f);
-                    obj.scale = std::clamp(std::stof(p[4]), .1f, 5.f);
-                    obj.rotation = std::clamp(std::stof(p[5]), -3600.f, 3600.f);
-                    m_plan.push_back(obj);
-                } catch (...) {}
-            }
+        // Refinement commands modify the current draft without requiring a model.
+        if (!m_plan.empty() && (prompt.find("harder") != std::string::npos ||
+                               prompt.find("add spikes") != std::string::npos)) {
+            for (int i = 0; i < 5 && m_plan.size() < kMaxObjects; ++i)
+                addSpike(m_plan, 300.f + i * 90.f, 135.f);
+            m_reply->setString("Added obstacles to the current draft.");
+        } else if (!m_plan.empty() && (prompt.find("easier") != std::string::npos ||
+                                      prompt.find("remove spikes") != std::string::npos)) {
+            m_plan.erase(std::remove_if(m_plan.begin(), m_plan.end(),
+                [](PlannedObject const& o) { return o.id == kSpike; }), m_plan.end());
+            m_reply->setString("Removed spike obstacles from the current draft.");
+        } else if (!m_plan.empty() && prompt.find("longer") != std::string::npos) {
+            for (int i = 0; i < 8 && m_plan.size() < kMaxObjects; ++i)
+                addBlock(m_plan, 810.f + i * 30.f, 105.f);
+            m_reply->setString("Extended the current draft.");
+        } else {
+            m_plan = makeLayout(prompt);
+            m_reply->setString("Created a local layout draft. No AI server was contacted.");
         }
-        m_reply->setString(reply.c_str());
-        setStatus(fmt::format("{} objects ready. Review, then tap APPLY.", m_plan.size()));
+        m_status->setString(fmt::format("{} objects in draft. Tap APPLY, then PLAYTEST.", m_plan.size()).c_str());
     }
 
     void onApply(CCObject*) {
         if (!m_editor || m_plan.empty()) {
-            FLAlertLayer::create("GD AI Assistant", "There is no generated layout to apply yet.", "OK")->show();
+            FLAlertLayer::create("GD AI Assistant", "Build a layout first.", "OK")->show();
             return;
         }
-        std::ostringstream objects;
+        std::ostringstream data;
         for (auto const& obj : m_plan) {
-            objects << "1," << obj.id
-                    << ",2," << obj.x << ",3," << obj.y
-                    << ",6," << obj.rotation << ",32," << obj.scale << ";";
+            data << "1," << obj.id
+                 << ",2," << obj.x
+                 << ",3," << obj.y
+                 << ",6," << obj.rotation
+                 << ",32," << obj.scale << ";";
         }
-        auto created = m_editor->pasteObjects(objects.str(), false, false);
+        auto created = m_editor->pasteObjects(data.str(), false, false);
         auto count = created ? created->count() : 0;
-        setStatus(fmt::format("Placed {} objects. Use Undo if needed.", count));
+        m_status->setString(fmt::format("Applied {} objects. Use Undo if needed.", count).c_str());
         m_plan.clear();
     }
 
+    void onPlaytest(CCObject*) {
+        if (m_editor) m_editor->onPlaytest(nullptr);
+    }
+
 public:
-    static GDAIChatPopup* create(EditorUI* editor) {
-        auto popup = new GDAIChatPopup();
+    static GDAIOfflinePopup* create(EditorUI* editor) {
+        auto popup = new GDAIOfflinePopup();
         if (popup->init(editor)) { popup->autorelease(); return popup; }
         delete popup;
         return nullptr;
@@ -202,8 +220,7 @@ class $modify(GDAIAssistantEditorUI, EditorUI) {
         menu->setPosition({size.width - 58.f, size.height - 112.f});
         auto button = CCMenuItemSpriteExtra::create(
             ButtonSprite::create("AI", "goldFont.fnt", "GJ_button_01.png", .7f),
-            this, menu_selector(GDAIAssistantEditorUI::onOpenAssistant)
-        );
+            this, menu_selector(GDAIAssistantEditorUI::onOpenAssistant));
         button->setID("gd-ai-assistant-open"_spr);
         menu->addChild(button);
         addChild(menu, 10000);
@@ -211,6 +228,6 @@ class $modify(GDAIAssistantEditorUI, EditorUI) {
     }
 
     void onOpenAssistant(CCObject*) {
-        if (auto popup = GDAIChatPopup::create(this)) popup->show();
+        if (auto popup = GDAIOfflinePopup::create(this)) popup->show();
     }
 };
