@@ -2,8 +2,8 @@
   "geode": "6.1.0",
   "gd": { "android": "2.2091" },
   "id": "gd.ai-assistant",
-  "name": "GD AI Assistant",
-  "version": "0.1.0",
+  "name": "GD AI Assistant Offline",
+  "version": "0.2.0",
   "developer": "GD AI Assistant Contributors",
-  "description": "Chat with an online AI to generate Geometry Dash editor layouts. Review generated objects before applying."
+  "description": "Offline command-based Geometry Dash layout builder with apply and native playtest controls."
 }
