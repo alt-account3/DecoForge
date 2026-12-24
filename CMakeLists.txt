@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-project(DecoForge VERSION 0.1.0 LANGUAGES C CXX)
+project(GDAIAssistant VERSION 0.1.0 LANGUAGES C CXX)
 if (NOT DEFINED ENV{GEODE_SDK})
     message(FATAL_ERROR "Unable to find Geode SDK. Define GEODE_SDK to point to your Geode SDK directory.")
 endif()
