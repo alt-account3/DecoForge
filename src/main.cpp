@@ -13,9 +13,10 @@ using namespace geode::prelude;
 
 namespace {
     constexpr int kPreviewTag = 0xDEC0F012;
-    constexpr int kMainChannel = 980;
-    constexpr int kSupportChannel = 979;
-    constexpr int kSquareObjectID = 3092;
+    constexpr int kMainChannel = 1;
+    constexpr int kSupportChannel = 2;
+    // Object 1 is the standard solid block, unlike decoration-only object 3092.
+    constexpr int kSquareObjectID = 1;
     constexpr std::size_t kMaxGeneratedPieces = 1800;
     constexpr std::size_t kMaxSelectedObjects = 48;
 
@@ -232,47 +233,63 @@ class DecoForgePopup : public geode::Popup {
 protected:
     EditorUI* m_editor=nullptr;
     DecoStyle m_style=DecoStyle::Hell;
-    bool m_supports=true, m_triggers=true;
+    bool m_supports=true, m_triggers=false;
     CCLabelBMFont* m_status=nullptr;
 
     bool init(EditorUI* editor) {
         m_editor=editor;
-        if (!geode::Popup::init(420.f,300.f)) return false;
+        if (!geode::Popup::init(340.f,245.f)) return false;
         setTitle("DecoForge - Live Generator");
         auto hint=CCLabelBMFont::create("Select blocks, then choose a style","goldFont.fnt");
-        hint->setScale(.42f); hint->setPosition({210.f,246.f}); addChild(hint);
+        hint->setScale(.34f); hint->setPosition({170.f,218.f}); addChild(hint);
         auto menu=CCMenu::create(); menu->setPosition({0.f,0.f}); addChild(menu);
-        addStyleButton(menu,"HELL",65.f,202.f,menu_selector(DecoForgePopup::onHell));
-        addStyleButton(menu,"MODERN",162.f,202.f,menu_selector(DecoForgePopup::onModern));
-        addStyleButton(menu,"SIMPLE",259.f,202.f,menu_selector(DecoForgePopup::onSimple));
-        addStyleButton(menu,"AQUATIC",356.f,202.f,menu_selector(DecoForgePopup::onAquatic));
-        addStyleButton(menu,"HEAVEN",65.f,151.f,menu_selector(DecoForgePopup::onHeaven));
-        addStyleButton(menu,"DARK",162.f,151.f,menu_selector(DecoForgePopup::onDark));
-        addStyleButton(menu,"HAPPY",259.f,151.f,menu_selector(DecoForgePopup::onHappy));
-        addStyleButton(menu,"PIXEL",356.f,151.f,menu_selector(DecoForgePopup::onPixel));
-        auto supportButton=CCMenuItemSpriteExtra::create(ButtonSprite::create("TOGGLE SUPPORTS"),this,menu_selector(DecoForgePopup::onToggleSupports));
-        supportButton->setPosition({130.f,102.f}); menu->addChild(supportButton);
-        auto triggerButton=CCMenuItemSpriteExtra::create(ButtonSprite::create("TOGGLE TRIGGERS"),this,menu_selector(DecoForgePopup::onToggleTriggers));
-        triggerButton->setPosition({290.f,102.f}); menu->addChild(triggerButton);
-        m_status=CCLabelBMFont::create("Supports: ON   |   Palette triggers: ON","bigFont.fnt");
-        m_status->setScale(.42f); m_status->setPosition({210.f,75.f}); addChild(m_status);
-        auto previewButton=CCMenuItemSpriteExtra::create(ButtonSprite::create("REFRESH PREVIEW"),this,menu_selector(DecoForgePopup::onRefreshPreview));
-        previewButton->setPosition({125.f,38.f}); menu->addChild(previewButton);
-        auto generateButton=CCMenuItemSpriteExtra::create(ButtonSprite::create("GENERATE"),this,menu_selector(DecoForgePopup::onGenerate));
-        generateButton->setPosition({295.f,38.f}); menu->addChild(generateButton);
+
+        // Compact text-only menu items keep the popup inside the editor safe area.
+        addStyleButton(menu,"HELL",45.f,180.f,menu_selector(DecoForgePopup::onHell));
+        addStyleButton(menu,"MODERN",125.f,180.f,menu_selector(DecoForgePopup::onModern));
+        addStyleButton(menu,"SIMPLE",205.f,180.f,menu_selector(DecoForgePopup::onSimple));
+        addStyleButton(menu,"AQUATIC",285.f,180.f,menu_selector(DecoForgePopup::onAquatic));
+        addStyleButton(menu,"HEAVEN",45.f,148.f,menu_selector(DecoForgePopup::onHeaven));
+        addStyleButton(menu,"DARK",125.f,148.f,menu_selector(DecoForgePopup::onDark));
+        addStyleButton(menu,"HAPPY",205.f,148.f,menu_selector(DecoForgePopup::onHappy));
+        addStyleButton(menu,"PIXEL",285.f,148.f,menu_selector(DecoForgePopup::onPixel));
+
+        auto supportLabel=CCLabelBMFont::create("SUPPORTS: ON","goldFont.fnt");
+        supportLabel->setScale(.38f);
+        auto supportButton=CCMenuItemLabel::create(supportLabel,this,menu_selector(DecoForgePopup::onToggleSupports));
+        supportButton->setPosition({88.f,105.f}); menu->addChild(supportButton);
+
+        auto triggerLabel=CCLabelBMFont::create("PALETTE: OFF","goldFont.fnt");
+        triggerLabel->setScale(.38f);
+        auto triggerButton=CCMenuItemLabel::create(triggerLabel,this,menu_selector(DecoForgePopup::onToggleTriggers));
+        triggerButton->setPosition({252.f,105.f}); menu->addChild(triggerButton);
+
+        m_status=CCLabelBMFont::create("Solid blocks | Palette channels 1 and 2","bigFont.fnt");
+        m_status->setScale(.32f); m_status->setPosition({170.f,76.f}); addChild(m_status);
+
+        auto previewLabel=CCLabelBMFont::create("PREVIEW","goldFont.fnt");
+        previewLabel->setScale(.46f);
+        auto previewButton=CCMenuItemLabel::create(previewLabel,this,menu_selector(DecoForgePopup::onRefreshPreview));
+        previewButton->setPosition({95.f,36.f}); menu->addChild(previewButton);
+
+        auto generateLabel=CCLabelBMFont::create("GENERATE","goldFont.fnt");
+        generateLabel->setScale(.46f);
+        auto generateButton=CCMenuItemLabel::create(generateLabel,this,menu_selector(DecoForgePopup::onGenerate));
+        generateButton->setPosition({245.f,36.f}); menu->addChild(generateButton);
         updatePreview();
         return true;
     }
 
     void addStyleButton(CCMenu* menu,char const* label,float x,float y,SEL_MenuHandler callback) {
-        auto button=CCMenuItemSpriteExtra::create(ButtonSprite::create(label),this,callback);
+        auto text=CCLabelBMFont::create(label,"goldFont.fnt");
+        text->setScale(.40f);
+        auto button=CCMenuItemLabel::create(text,this,callback);
         button->setPosition({x,y}); menu->addChild(button);
     }
     void setStyle(DecoStyle style) { m_style=style; updatePreview(); }
     void updateStatus() {
         if (!m_status) return;
-        std::string text="Supports: "; text+=m_supports?"ON":"OFF";
-        text+="   |   Palette triggers: "; text+=m_triggers?"ON":"OFF";
+        std::string text="Solid blocks | Palette channels 1 and 2 | "; text+=m_triggers?"Triggers ON":"Triggers OFF";
         m_status->setString(text.c_str());
     }
     void updatePreview() { if (m_editor) drawPreview(m_editor,makePlan(m_editor,m_style,m_supports),m_style); }
@@ -298,7 +315,7 @@ protected:
         auto created=m_editor->pasteObjects(objectString,false,false);
         removePreview(m_editor);
         auto count=created?created->count():0;
-        FLAlertLayer::create("DecoForge",fmt::format("Generated {} decoration pieces{}.",count,m_triggers?" and 2 palette triggers":"" ).c_str(),"OK")->show();
+        FLAlertLayer::create("DecoForge",fmt::format("Generated {} solid decoration blocks{}.",count,m_triggers?" with 2 palette triggers (channels 1 and 2)":"" ).c_str(),"OK")->show();
         onClose(nullptr);
     }
 
