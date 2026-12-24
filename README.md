@@ -1,26 +1,22 @@
-# DecoForge 0.1.0
+# GD AI Assistant
 
-DecoForge is a Geode mod prototype for decorating selected Geometry Dash editor blocks with procedural patterns.
+Android Geode mod prototype for Geometry Dash 2.2091.
 
-## Included
-- Eight presets: Hell, Modern, Simple, Aquatic, Heaven, Dark, Happy, and Pixel.
-- Live editor preview that updates when a style or support setting changes.
-- Optional auto-support structures: underside beams, posts, and feet.
-- Optional palette Color Triggers for generated main/support colors.
-- Generated objects inserted through the editor paste/undo path.
-- Safety cap of 1,800 generated pieces and 48 selected source objects per pass.
+## Online AI connection
+The mod sends prompts to an HTTPS backend URL entered in the popup. The URL must end in `/chat`. The backend calls the OpenAI Responses API. The API key stays on the backend; never put it in the mod, a public repository, or the in-game URL field.
 
-## Android build
-The GitHub Actions workflow builds an Android arm64 Geode mod package (.geode), not an APK. The first CI run is the first compile/integration test; the source is not claimed to be compiled or tested until that run succeeds.
+An adult/guardian should manage the provider account, secret key, hosting and any usage costs. Set `OPENAI_API_KEY` as a server environment secret. The model can be changed with `OPENAI_MODEL`.
 
-1. Open the repository Actions tab.
-2. Select "Build DecoForge for Android" and run the workflow (the initial push also triggers it).
-3. Download the artifact from a successful run.
-4. Extract the .geode file and copy it to the Geode mods folder:
-   /storage/emulated/0/Android/media/com.geode.launcher/game/geode/mods/
-5. Restart Geometry Dash/Geode and enable DecoForge.
+## Run the backend
+Requires Node.js 20+:
+```sh
+cd server
+OPENAI_API_KEY="server-secret" OPENAI_MODEL="gpt-5-mini" npm start
+```
+Deploy behind HTTPS and enter `https://your-host.example/chat` in the mod. Before public deployment, add authentication and rate limiting. Do not expose a development server publicly.
 
-## Important limitations
-- The generator uses square-tile geometry as a procedural base, not a custom sprite/texture library.
-- The preview is a temporary editor overlay; only GENERATE inserts permanent objects.
-- Palette triggers are placed before the selected section near Y=0; check their placement in playtest, especially for vertically separated sections.
+## Protocol
+The server returns `REPLY|text` and one or more `OBJECT|id|x|y|scale|rotation` lines. The mod allows up to 350 objects and requires the player to press APPLY LAYOUT. This first prototype creates new layouts; it does not yet modify prior objects.
+
+## Build
+GitHub Actions builds Android arm64. A successful compile does not replace an in-game test on Geometry Dash 2.2091.
