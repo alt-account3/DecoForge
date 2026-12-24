@@ -1,5 +1,4 @@
-name: Build DecoForge for Android
-
+name: Build GD AI Assistant for Android
 on:
   workflow_dispatch:
   push:
@@ -9,19 +8,15 @@ on:
       - 'mod.json'
       - 'CMakeLists.txt'
       - '.github/workflows/android-build.yml'
-
 permissions:
   contents: read
-
 jobs:
   build-android64:
     name: Build Android arm64
     runs-on: ubuntu-latest
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-      - name: Build Geode mod
-        uses: geode-sdk/build-geode-mod-docker@v1
+      - uses: actions/checkout@v4
+      - uses: geode-sdk/build-geode-mod-docker@v1
         with:
           target: android64
           upload: true
