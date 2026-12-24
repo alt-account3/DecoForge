@@ -1,6 +1,8 @@
 {
   "geode": "6.1.0",
-  "gd": ">=2.2091",
+  "gd": {
+    "android": "2.2091"
+  },
   "id": "decoforge.generator",
   "name": "DecoForge",
   "version": "0.1.0",
