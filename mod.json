@@ -1,0 +1,9 @@
+{
+  "geode": ">=v6.1.0",
+  "gd": ">=2.2091",
+  "id": "decoforge.generator",
+  "name": "DecoForge",
+  "version": "0.1.0",
+  "developer": "DecoForge Contributors",
+  "description": "Live block decoration generator for the Geometry Dash editor. Includes eight styles, auto-support structures, and optional palette triggers."
+}
